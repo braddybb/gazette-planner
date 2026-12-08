@@ -277,23 +277,35 @@ export async function run(ctx) {
     const cand = await D.get(`patch_items?alerted=eq.false&relevance=gte.${ALERT_FLOOR}&fetched_at=gte.${new Date(ctx.now - 864e5).toISOString()}&order=relevance.desc&limit=200&select=id,title,url,source_name,why,angle,call,kind,covered,relevance,patches`);
     for (const c of cand) c.gap = c.covered === false && c.kind === "local news" && c.relevance >= 60;
     const site = ctx.env.URL || "https://gari-planner.netlify.app";
+    const summary = [];
     for (const rep of REPORTERS) {
       if (scope !== "all" && rep.pub !== scope) continue;
-      const pref = prefs[rep.name]; if (pref === null) continue; // alerts switched off by the reporter
+      const pref = prefs[rep.name];
+      if (pref === null) { summary.push(`${rep.name}: alerts off`); continue; } // switched off by the reporter
       const min = pref == null ? ALERT_MIN : pref;
-      const mine = cand.filter((c) => (c.patches || []).includes(rep.pub) && c.relevance >= min); if (!mine.length) continue;
+      const mine = cand.filter((c) => (c.patches || []).includes(rep.pub) && c.relevance >= min);
+      if (!mine.length) { summary.push(`${rep.name}: 0 qualified`); continue; }
       const shown = mine.slice(0, ALERT_MAX);
-      try {
-        const msg = alertDm(rep.pub, mine, site);
-        if (await dmSlack(ctx, rep.slack, msg)) {
-          for (const it of shown) await D.patch(`patch_items?id=eq.${it.id}`, { alerted: true });
-          // mirror to the editors' channel so Brad can see exactly what each reporter was sent (never blocks the DM)
-          try { await dmSlack(ctx, ctx.env.GARI_SLACK_CHANNEL || "#gari", `:eyes: _Sent to ${rep.name}_\n${msg}`); } catch (e) { stats.errors.push(`#gari mirror: ${e.message}`); }
-        }
+      const msg = alertDm(rep.pub, mine, site);
+      let delivered = false, dmErr = null;
+      try { delivered = await dmSlack(ctx, rep.slack, msg); }
+      catch (e) { dmErr = e.message; stats.errors.push(`DM ${rep.name} (${rep.slack}): ${e.message}`); }
+      if (delivered) {
+        for (const it of shown) await D.patch(`patch_items?id=eq.${it.id}`, { alerted: true });
         stats.alerts = (stats.alerts || 0) + 1;
+        summary.push(`${rep.name}: ${shown.length} sent`);
+      } else {
+        // leave items un-alerted so they retry next run; record why it failed
+        summary.push(`${rep.name}: ${mine.length} qualified, DM FAILED${dmErr ? ` (${dmErr})` : ""}`);
       }
-      catch (e) { stats.errors.push(`DM ${rep.name}: ${e.message}`); }
+      // mirror EVERY attempt to the editors' channel — fires whether the DM lands or fails, so an undelivered alert is never invisible
+      const tag = delivered
+        ? `:eyes: _Sent to ${rep.name}_`
+        : `:warning: _DM to ${rep.name} FAILED${dmErr ? ` — ${dmErr}` : ""}_ — this is what they *should* have received:`;
+      try { await dmSlack(ctx, ctx.env.GARI_SLACK_CHANNEL || "#gari", `${tag}\n${msg}`); } catch (e) { stats.errors.push(`#gari mirror: ${e.message}`); }
     }
+    // one-line recap so every morning shows each reporter's outcome at a glance: sent / 0 qualified / DM failed
+    try { if (summary.length) await dmSlack(ctx, ctx.env.GARI_SLACK_CHANNEL || "#gari", `:clipboard: *Patch Radar — run complete*\n${summary.join(" · ")}`); } catch {}
   } catch (e) { stats.errors.push("alerts: " + e.message); }
   try { await D.patch(`patch_runs?id=eq.${runRow.id}`, { finished_at: new Date().toISOString(), fetched: stats.fetched, inserted: stats.inserted, scored: stats.scored, errors: stats.errors.length ? stats.errors.join(" | ").slice(0, 1500) : null }); } catch {}
   return stats;
