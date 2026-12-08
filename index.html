@@ -1020,6 +1020,9 @@ padding:5px 12px;border-radius:999px}
 .pt-meta{font-size:11.5px;color:#8a887e;margin-top:3px}
 .pt-why{font-size:13px;color:#3a3a34;margin:8px 0 0}
 .pt-angle{font-size:13px;color:#1F5C3E;background:#EDF5F0;border-radius:8px;padding:7px 10px;margin:8px 0 0}
+.pt-call{font-size:13px;color:#8a4b00;background:#FBF1E3;border-radius:8px;padding:7px 10px;margin:6px 0 0}
+.pt-gap{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.03em;color:#7a3ea1;background:#efe7fb;border-radius:20px;padding:2px 7px;margin-left:7px;vertical-align:middle}
+.pt-chip.gap.on{background:#7a3ea1;border-color:#7a3ea1;color:#fff}
 .pt-actions{display:flex;gap:8px;margin-top:10px}
 .pt-btn{border:1px solid #D9D6CC;background:#fff;border-radius:8px;padding:5px 11px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
 .pt-btn.pri{background:#1B1B18;color:#fff;border-color:#1B1B18}
@@ -2521,12 +2524,13 @@ if (ml) ml.textContent = n>3 ? (n+' items · full') : (n>=3 ? '100% full' : (n+'
 }
 
 // ── Patch Radar (reporter side): leads scored for this reporter's patch, from patch_items ──
-let PATCH_ITEMS = [], PATCH_FILTER = 'top', PATCH_LOADED = false, PATCH_PITCHED = {}, PATCH_HIDDEN = {};
+let PATCH_ITEMS = [], PATCH_FILTER = 'top', PATCH_LOADED = false, PATCH_PITCHED = {}, PATCH_HIDDEN = {}, PATCH_BANKED = {};
+function ptGap(r){ return r.covered === false && r.kind === 'local news' && r.relevance >= 60; }
 function ptStore(k, v){ try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || '{}'); localStorage.setItem(k, JSON.stringify(v)); } catch(e){ return v === undefined ? {} : null; } }
 function showPatchView(){
 ['stories-view','foi-view','bank-view','resources-view'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
 document.getElementById('patch-view').style.display = 'block';
-PATCH_PITCHED = ptStore('pt_pitched_' + USER.name); PATCH_HIDDEN = ptStore('pt_hidden_' + USER.name);
+PATCH_PITCHED = ptStore('pt_pitched_' + USER.name); PATCH_HIDDEN = ptStore('pt_hidden_' + USER.name); PATCH_BANKED = ptStore('pt_banked_' + USER.name);
 loadPatchItems(); ptLoadAlert();
 const mEl = document.getElementById('pt-min'); if (mEl) mEl.value = String(ptMin());
 }
@@ -2534,7 +2538,7 @@ async function loadPatchItems(){
 const list = document.getElementById('pt-list'); if (!PATCH_LOADED) list.innerHTML = '<div class="pt-empty">Loading your patch…</div>';
 try {
 const since = new Date(Date.now() - 5 * 864e5).toISOString();
-const { data, error } = await supa.from('patch_items').select('id,title,url,source_name,category,published_at,fetched_at,relevance,kind,why,angle,mentions,patches')
+const { data, error } = await supa.from('patch_items').select('id,title,url,source_name,category,published_at,fetched_at,relevance,kind,why,angle,call,covered,mentions,patches')
 .contains('patches', [USER.pub]).gte('fetched_at', since).not('scored_at', 'is', null).gte('relevance', 35).order('relevance', { ascending: false }).limit(150);
 if (error) throw error;
 PATCH_ITEMS = data || []; PATCH_LOADED = true; renderPatch();
@@ -2543,19 +2547,23 @@ PATCH_ITEMS = data || []; PATCH_LOADED = true; renderPatch();
 function ptAgo(ts){ if (!ts) return ''; const m = Math.round((Date.now() - Date.parse(ts)) / 60000); if (m < 60) return Math.max(m,1) + 'm ago'; const h = Math.round(m / 60); if (h < 36) return h + 'h ago'; return Math.round(h / 24) + 'd ago'; }
 function renderPatch(){
 const bar = document.getElementById('pt-bar'), list = document.getElementById('pt-list');
-const kinds = ['top', 'council', 'planning / development', 'court / crime', 'police / emergency', 'health', 'state politics', 'federal politics'];
+const kinds = ['top', 'gaps', 'council', 'planning / development', 'court / crime', 'police / emergency', 'health', 'state politics', 'federal politics'];
 const vis = PATCH_ITEMS.filter(r => !PATCH_HIDDEN[r.id]);
-bar.innerHTML = kinds.filter(k => k === 'top' || vis.some(r => r.kind === k)).map(k => '<button class="pt-chip' + (PATCH_FILTER === k ? ' on' : '') + '" onclick="ptFilter(\'' + k + '\')">' + (k === 'top' ? 'Top picks' : k.charAt(0).toUpperCase() + k.slice(1)) + '</button>').join('');
+const hasGaps = vis.some(ptGap);
+bar.innerHTML = kinds.filter(k => k === 'top' || (k === 'gaps' ? hasGaps : vis.some(r => r.kind === k))).map(k => '<button class="pt-chip' + (PATCH_FILTER === k ? ' on' : '') + (k === 'gaps' ? ' gap' : '') + '" onclick="ptFilter(\'' + k + '\')">' + (k === 'top' ? 'Top picks' : k === 'gaps' ? '🔍 Gaps' : k.charAt(0).toUpperCase() + k.slice(1)) + '</button>').join('');
 const minScore = ptMin();
-let rows = PATCH_FILTER === 'top' ? vis.filter(r => r.relevance >= Math.max(minScore, 65)).slice(0, 25) : vis.filter(r => r.kind === PATCH_FILTER && r.relevance >= minScore);
-if (!rows.length){ list.innerHTML = '<div class="pt-empty">' + (PATCH_ITEMS.length ? 'Nothing here right now.' : 'Nothing scored for your patch yet. The first scan runs on a weekday morning.') + '</div>'; return; }
+let rows;
+if (PATCH_FILTER === 'top') rows = vis.filter(r => r.relevance >= Math.max(minScore, 65)).slice(0, 25);
+else if (PATCH_FILTER === 'gaps') rows = vis.filter(ptGap).sort((a, b) => b.relevance - a.relevance);
+else rows = vis.filter(r => r.kind === PATCH_FILTER && r.relevance >= minScore);
+if (!rows.length){ list.innerHTML = '<div class="pt-empty">' + (PATCH_FILTER === 'gaps' ? 'No coverage gaps spotted right now — nothing other outlets have that you haven’t.' : (PATCH_ITEMS.length ? 'Nothing here right now.' : 'Nothing scored for your patch yet. The first scan runs on a weekday morning.')) + '</div>'; return; }
 list.innerHTML = rows.map(r => {
 const cls = r.relevance >= 80 ? 'hi' : (r.relevance >= 60 ? 'mid' : '');
-const pitched = !!PATCH_PITCHED[r.id];
+const pitched = !!PATCH_PITCHED[r.id], banked = !!PATCH_BANKED[r.id], gap = ptGap(r);
 return '<div class="pt-card"><div class="pt-top"><div class="pt-score ' + cls + '">' + r.relevance + '</div><div style="flex:1;min-width:0"><a class="pt-title" href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.title) + ' <span class="res-ext">&#8599;</span></a>' +
-'<div class="pt-meta">' + esc(r.source_name) + ' · ' + esc(r.kind || '') + ' · ' + ptAgo(r.published_at || r.fetched_at) + ((r.mentions || []).length ? '<span class="pt-mention">' + esc(r.mentions.slice(0,2).join(', ')) + '</span>' : '') + '</div></div></div>' +
-(r.why ? '<div class="pt-why">' + esc(r.why) + '</div>' : '') + (r.angle ? '<div class="pt-angle"><b>Angle:</b> ' + esc(r.angle) + '</div>' : '') +
-'<div class="pt-actions"><button class="pt-btn pri" ' + (pitched ? 'disabled' : '') + ' onclick="ptPitch(\'' + r.id + '\')">' + (pitched ? 'On your to-do list ✓' : 'Pitch this') + '</button><button class="pt-btn" onclick="ptHide(\'' + r.id + '\')">Not for me</button></div></div>';
+'<div class="pt-meta">' + esc(r.source_name) + ' · ' + esc(r.kind || '') + ' · ' + ptAgo(r.published_at || r.fetched_at) + (gap ? '<span class="pt-gap">🔍 Gap</span>' : '') + ((r.mentions || []).length ? '<span class="pt-mention">' + esc(r.mentions.slice(0,2).join(', ')) + '</span>' : '') + '</div></div></div>' +
+(r.why ? '<div class="pt-why">' + esc(r.why) + '</div>' : '') + (r.angle ? '<div class="pt-angle"><b>Angle:</b> ' + esc(r.angle) + '</div>' : '') + (r.call ? '<div class="pt-call"><b>Next:</b> ' + esc(r.call) + '</div>' : '') +
+'<div class="pt-actions"><button class="pt-btn pri" ' + (pitched ? 'disabled' : '') + ' onclick="ptPitch(\'' + r.id + '\')">' + (pitched ? 'On your to-do list ✓' : 'Pitch this') + '</button><button class="pt-btn" ' + (banked ? 'disabled' : '') + ' onclick="ptBank(\'' + r.id + '\')">' + (banked ? 'In your bank ✓' : '➕ Bank it') + '</button><button class="pt-btn" onclick="ptHide(\'' + r.id + '\')">Not for me</button></div></div>';
 }).join('');
 }
 let PATCH_SCANNING = false;
@@ -2598,7 +2606,12 @@ try { await supaFetch('POST', 'system_flags', { key: 'patchpref:' + slugName(USE
 catch(e){ alert('Could not save that. Try again.'); }
 }
 function ptFilter(k){ PATCH_FILTER = k; renderPatch(); }
-function ptHide(id){ PATCH_HIDDEN[id] = 1; ptStore('pt_hidden_' + USER.name, PATCH_HIDDEN); renderPatch(); }
+// Feedback trains the radar: up (pitched/banked) and down (not for me) are logged to
+// patch_feedback and fed back into the triage prompt on the next scan. Non-blocking.
+async function ptFeedback(r, vote){
+try { await supaFetch('POST', 'patch_feedback', { reporter: USER.name, patch: USER.pub, item_id: r.id, title: (r.title||'').slice(0,200), kind: r.kind || null, vote }); } catch(e){ /* table may not exist yet / non-critical */ }
+}
+function ptHide(id){ const r = PATCH_ITEMS.find(x => x.id === id); PATCH_HIDDEN[id] = 1; ptStore('pt_hidden_' + USER.name, PATCH_HIDDEN); renderPatch(); if (r) ptFeedback(r, 'down'); }
 async function ptPitch(id){
 const r = PATCH_ITEMS.find(x => x.id === id); if (!r || PATCH_PITCHED[id]) return;
 PATCH_PITCHED[id] = 1; renderPatch();
@@ -2606,7 +2619,24 @@ try {
 const [row] = await supaFetch('POST', 'reporter_todos', { reporter: USER.name, publication: USER.pub, item: 'Pitch: ' + r.title + (r.angle ? ' — ' + r.angle : '') + ' ' + r.url, done: false });
 if (row && typeof TODOS !== 'undefined') { TODOS.push(row); if (typeof renderTodos === 'function') renderTodos(); }
 ptStore('pt_pitched_' + USER.name, PATCH_PITCHED);
+ptFeedback(r, 'up');
 } catch(e){ delete PATCH_PITCHED[id]; renderPatch(); alert('Could not add that to your to-do list. Try again.'); }
+}
+// Make a card: drop a radar lead straight into the reporter's Bank, angle pre-filled.
+function bankNextFree(){ for (let i = 1; i <= 30; i++){ const n = String(i).padStart(2, '0'); if (!BANK[n] || !((BANK[n].headline || '').trim())) return n; } return '30'; }
+async function ptBank(id){
+const r = PATCH_ITEMS.find(x => x.id === id); if (!r || PATCH_BANKED[id]) return;
+PATCH_BANKED[id] = 1; renderPatch();
+try {
+if (!BANK || !Object.keys(BANK).length) { try { const rows = await bankFetch(); BANK = {}; (rows || []).forEach(x => { if (!BANK[x.story_num]) BANK[x.story_num] = x; }); } catch(e){} }
+const num = bankNextFree();
+const notes = [r.why, r.call ? 'Next: ' + r.call : '', r.source_name ? 'Source: ' + r.source_name : '', r.url].filter(Boolean).join('\n');
+const row = { reporter: USER.name, publication: USER.pub, week_of: BANK_WEEK, story_num: num, headline: (r.title || '').slice(0, 300), angle: (r.angle || '').slice(0, 500), notes, format: '', word_count: '', file_day: '', todo: [], posted: [], filed: false, assigned_by: 'Patch Radar', updated_at: new Date().toISOString() };
+await upsertRow(row); BANK[num] = row;
+ptStore('pt_banked_' + USER.name, PATCH_BANKED);
+ptFeedback(r, 'up');
+if (typeof updateBankBadge === 'function') updateBankBadge();
+} catch(e){ delete PATCH_BANKED[id]; renderPatch(); alert('Could not add that to your bank. Try again.'); }
 }
 function showBankView(){
 document.getElementById('stories-view').style.display='none';
