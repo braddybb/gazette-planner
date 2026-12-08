@@ -30,7 +30,13 @@ export const REPORTERS = [
 ];
 export function alertDm(pub, items, site) {
   const L = [`:round_pushpin: *Patch Radar \u2014 ${pub}*`];
-  items.slice(0, ALERT_MAX).forEach((it) => L.push(`\u2022 *${it.relevance}* <${it.url}|${clip(it.title, 110)}> _(${it.source_name})_${it.why ? "\n   " + clip(it.why, 160) : ""}`));
+  items.slice(0, ALERT_MAX).forEach((it) => L.push(
+    `\u2022 *${it.relevance}* <${it.url}|${clip(it.title, 110)}> _(${it.source_name})_` +
+    (it.gap ? "  :mag: _gap_" : "") +
+    (it.why ? "\n   " + clip(it.why, 160) : "") +
+    (it.angle ? "\n   \u27a1\ufe0f *Angle:* " + clip(it.angle, 160) : "") +
+    (it.call ? "\n   \u260e\ufe0f *Next:* " + clip(it.call, 140) : "")
+  ));
   if (items.length > ALERT_MAX) L.push(`_+${items.length - ALERT_MAX} more in your planner_`);
   L.push(`<${site}|Open Patch in your planner>`); return L.join("\n");
 }
@@ -110,7 +116,12 @@ export function assignPatches(src, item, matchers) {
 
 // ── AI triage for patch reporters ────────────────────────────────────────────
 export const KINDS = ["council", "planning / development", "court / crime", "police / emergency", "health", "state politics", "federal politics", "local news", "environment / infrastructure", "business / jobs", "other"];
-export function scoreSystem(briefs) {
+export function scoreSystem(briefs, extras = {}) {
+  const fb = extras.feedback || {};
+  const cov = extras.covered || {};
+  const fbLines = PATCHES.filter((p) => fb[p] && ((fb[p].up || []).length || (fb[p].down || []).length)).map((p) =>
+    `- ${p}: chased recently — ${(fb[p].up || []).slice(0, 6).map((t) => `"${t}"`).join("; ") || "(none)"}. Marked not-for-them — ${(fb[p].down || []).slice(0, 6).map((t) => `"${t}"`).join("; ") || "(none)"}.`).join("\n");
+  const covLines = PATCHES.filter((p) => (cov[p] || []).length).map((p) => `- ${p}: ${(cov[p] || []).slice(0, 30).map((t) => `"${t}"`).join("; ")}`).join("\n");
   return `You are the local-news triage desk for Gazette, a network of Australian mastheads, each covering a "patch". Reporters read your output at the start of the week to decide what to chase.
 
 Patches:
@@ -128,14 +139,17 @@ For every numbered item give:
 - patches: which of the item’s listed patches it genuinely touches (subset). Use [] if none.
 - why: one plain sentence (max 22 words) naming the concrete thing that is new. No hype. If only a headline was given, say so.
 - angle: only if relevance >= 55; max 28 words; a reportable angle with a local or accountability hook (who is affected, who decides, what the council/agency has not said). Otherwise empty.
-
+- call: only if relevance >= 55; max 20 words; the single best next step to make it a story — who to contact or what document to pull (e.g. "Ring the mayor's office for a response; pull the 10 Dec agenda, item 7.2"). Otherwise empty.
+- covered: true ONLY if this exact story is already told by one of "the Gazette has recently published" headlines listed below. Otherwise false. An item from another outlet or an official source about something NOT in that list is a coverage gap — mark it false.
+${covLines ? `\nThe Gazette has recently published these (use ONLY to judge "covered"):\n${covLines}\n` : ""}${fbLines ? `\nThis patch's reporter recently did this (calibrate to their taste — a signal, not a rule):\n${fbLines}\n` : ""}
 Rules: use only the text given; never invent facts or names. Council agendas and development applications that affect residents score higher than council PR. Politicians’ media releases score 70+ only if they announce money, a decision, or a commitment for the patch.`;
 }
 export const SCORE_TOOL = {
   name: "score_items", description: "Return a triage result for every numbered item.",
   input_schema: { type: "object", properties: { results: { type: "array", items: { type: "object", properties: {
     i: { type: "integer" }, relevance: { type: "integer", minimum: 0, maximum: 100 }, kind: { type: "string", enum: KINDS },
-    patches: { type: "array", items: { type: "string", enum: PATCHES } }, why: { type: "string" }, angle: { type: "string" } },
+    patches: { type: "array", items: { type: "string", enum: PATCHES } }, why: { type: "string" }, angle: { type: "string" },
+    call: { type: "string" }, covered: { type: "boolean" } },
     required: ["i", "relevance", "kind", "patches", "why"] } } }, required: ["results"] },
 };
 export function scoreUser(items) {
@@ -145,10 +159,13 @@ export function clampScore(r, item) {
   const mine = (item && item.patches) || [];
   const keep = Array.isArray(r.patches) ? r.patches.filter((p) => mine.includes(p)) : [];
   return { relevance: Math.max(0, Math.min(100, Math.round(Number(r.relevance) || 0))), kind: KINDS.includes(r.kind) ? r.kind : "other",
-    patches: keep, why: String(r.why || "").slice(0, 240), angle: String(r.angle || "").slice(0, 300) };
+    patches: keep, why: String(r.why || "").slice(0, 240), angle: String(r.angle || "").slice(0, 300),
+    call: String(r.call || "").slice(0, 240), covered: r.covered === true };
 }
-export async function scoreBatch(items, ctx, briefs) {
-  const body = JSON.stringify({ model: ctx.model, max_tokens: 3500, system: scoreSystem(briefs), tools: [SCORE_TOOL], tool_choice: { type: "tool", name: "score_items" }, messages: [{ role: "user", content: scoreUser(items) }] });
+export async function scoreBatch(items, ctx, briefs, extras) {
+  // thinking disabled: the 5.x models think by default, which both eats the token
+  // budget and is incompatible with a forced tool_choice — so turn it off.
+  const body = JSON.stringify({ model: ctx.model, max_tokens: 3500, thinking: { type: "disabled" }, system: scoreSystem(briefs, extras), tools: [SCORE_TOOL], tool_choice: { type: "tool", name: "score_items" }, messages: [{ role: "user", content: scoreUser(items) }] });
   let lastErr;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -177,6 +194,7 @@ export async function run(ctx) {
   const matchers = buildMatchers(areas, people); const briefs = Object.fromEntries(areas.map((a) => [a.patch, a.brief]));
   const seenTitle = new Set((await D.get(`patch_items?select=title_key&fetched_at=gte.${new Date(ctx.now - 4 * 864e5).toISOString()}&limit=10000`)).map((r) => r.title_key));
   const fresh = [];
+  const ourTitles = {}; // patch -> [our own recent headlines], for the coverage-gap check (never scored or alerted)
 
   const queue = sources.slice();
   await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => {
@@ -195,6 +213,8 @@ export async function run(ctx) {
           if (seenTitle.has(tk)) continue;
           const asg = assignPatches(src, g, matchers);
           if (!asg.patches.length) continue;
+          // Our own masthead feeds (config.ours): collect titles for the gap check, never score or alert them.
+          if (src.config && src.config.ours) { for (const p of asg.patches) (ourTitles[p] = ourTitles[p] || []).push(g.title.slice(0, 160)); continue; }
           seenTitle.add(tk);
           fresh.push({ source_id: src.id, source_name: src.name, category: src.category, url: g.url, url_key: sha(normUrl(g.url)), title_key: tk, title: g.title.slice(0, 400), summary: g.summary || null,
             published_at: g.published ? g.published.toISOString() : null, fetched_at: new Date(ctx.now).toISOString(), patches: asg.patches, mentions: asg.mentions });
@@ -227,15 +247,25 @@ export async function run(ctx) {
         for (const r of rows) if (!seen.has(r.id) && todo.length < SCORE_PER_RUN) { seen.add(r.id); todo.push(r); }
       }
     } catch (e) { stats.errors.push("load unscored: " + e.message); }
+    // Calibration extras: our own recent headlines (gap check) + recent reporter feedback per patch.
+    const extras = { covered: ourTitles, feedback: {} };
+    try {
+      const fbRows = await D.get(`patch_feedback?created_at=gte.${new Date(ctx.now - 30 * 864e5).toISOString()}&order=created_at.desc&limit=400&select=patch,vote,title`);
+      for (const r of fbRows) {
+        const p = r.patch; if (!p) continue; const fb = (extras.feedback[p] = extras.feedback[p] || { up: [], down: [] });
+        const bucket = r.vote === "up" ? fb.up : (r.vote === "down" ? fb.down : null);
+        if (bucket && bucket.length < 8 && r.title) bucket.push(String(r.title).slice(0, 120));
+      }
+    } catch { /* table may not exist yet — calibrate with none */ }
     const batches = []; for (let i = 0; i < todo.length; i += BATCH) batches.push(todo.slice(i, i + BATCH));
     await Promise.all(Array.from({ length: Math.min(3, batches.length) }, async () => {
       while (batches.length) {
         const b = batches.shift();
         try {
-          const res = await scoreBatch(b, ctx, briefs);
+          const res = await scoreBatch(b, ctx, briefs, extras);
           for (let n = 0; n < b.length; n++) {
             if (!res[n]) { await D.patch(`patch_items?id=eq.${b[n].id}`, { score_tries: (b[n].score_tries || 0) + 1 }); continue; }
-            const r = res[n]; await D.patch(`patch_items?id=eq.${b[n].id}`, { relevance: r.relevance, kind: r.kind, why: r.why, angle: r.angle, patches: r.patches, scored_at: new Date(ctx.now).toISOString() }); stats.scored++;
+            const r = res[n]; await D.patch(`patch_items?id=eq.${b[n].id}`, { relevance: r.relevance, kind: r.kind, why: r.why, angle: r.angle, call: r.call, covered: r.covered, patches: r.patches, scored_at: new Date(ctx.now).toISOString() }); stats.scored++;
           }
         } catch (e) { stats.errors.push("AI: " + e.message); for (const it of b) { try { await D.patch(`patch_items?id=eq.${it.id}`, { score_tries: (it.score_tries || 0) + 1 }); } catch {} } }
       }
@@ -244,7 +274,8 @@ export async function run(ctx) {
   // DM each reporter their own patch's best new items (scored high, not alerted before, last 24h) — only on the 7:15am scheduled run
   if (ctx.notify) try {
     const prefs = await loadPrefs(D);
-    const cand = await D.get(`patch_items?alerted=eq.false&relevance=gte.${ALERT_FLOOR}&fetched_at=gte.${new Date(ctx.now - 864e5).toISOString()}&order=relevance.desc&limit=200&select=id,title,url,source_name,why,relevance,patches`);
+    const cand = await D.get(`patch_items?alerted=eq.false&relevance=gte.${ALERT_FLOOR}&fetched_at=gte.${new Date(ctx.now - 864e5).toISOString()}&order=relevance.desc&limit=200&select=id,title,url,source_name,why,angle,call,kind,covered,relevance,patches`);
+    for (const c of cand) c.gap = c.covered === false && c.kind === "local news" && c.relevance >= 60;
     const site = ctx.env.URL || "https://gari-planner.netlify.app";
     for (const rep of REPORTERS) {
       if (scope !== "all" && rep.pub !== scope) continue;
