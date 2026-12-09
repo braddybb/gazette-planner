@@ -18,15 +18,17 @@ export const ALERT_MIN = 85;     // default relevance needed for a Slack DM; eac
 export const ALERT_FLOOR = 60;   // lowest threshold a reporter can pick
 export const ALERT_MAX = 6;      // max items per DM
 // Reporter -> Slack member ID (same IDs the other Gazette functions use)
+// channel = the per-masthead Slack channel Patch Radar posts into (reporter is @mentioned there so it pushes a real notification).
+// Use the channel ID (Cxxxx, most reliable) or "#name". Create the channel, invite the GARI app + the reporter, then paste the ID here.
 export const REPORTERS = [
-  { name: "Matthew Sims", pub: "Eastern Melburnian", slack: "U07SHH3RB46" },
-  { name: "Huw Bradshaw", pub: "North Shore Lorikeet", slack: "U08P2C7862Z" },
-  { name: "Zara Cuthbertson", pub: "West Vic Brolga \u2014 Wannon", slack: "U08LY1YR6E8" },
-  { name: "Darcie Humphreys", pub: "West Vic Brolga \u2014 Ballarat", slack: "U0AFJML3A1G" },
-  { name: "Jacob Wallace", pub: "Gippsland Monitor", slack: "U08DG9R5A6R" },
-  { name: "Douglas Connor", pub: "Mid North Coaster", slack: "U0B71KH9Y0K" },
-  { name: "Archie Milligan", pub: "National Account", slack: "U08DQ26CEE7" },
-  { name: "Tione Zylstra", pub: "The Moreton Bay Bugle", slack: "U0CJYBGTPAP" },
+  { name: "Matthew Sims", pub: "Eastern Melburnian", slack: "U07SHH3RB46", channel: "#easternmelburnian" },
+  { name: "Huw Bradshaw", pub: "North Shore Lorikeet", slack: "U08P2C7862Z", channel: "#northshorelorikeet" },
+  { name: "Zara Cuthbertson", pub: "West Vic Brolga \u2014 Wannon", slack: "U08LY1YR6E8", channel: "#westvicbrolga" },
+  { name: "Darcie Humphreys", pub: "West Vic Brolga \u2014 Ballarat", slack: "U0AFJML3A1G", channel: "#westvicbrolga" },
+  { name: "Jacob Wallace", pub: "Gippsland Monitor", slack: "U08DG9R5A6R", channel: "#gippslandmonitor" },
+  { name: "Douglas Connor", pub: "Mid North Coaster", slack: "U0B71KH9Y0K", channel: "#midnorthcoaster" },
+  { name: "Archie Milligan", pub: "National Account", slack: "U08DQ26CEE7", channel: "#thenational" },
+  { name: "Tione Zylstra", pub: "The Moreton Bay Bugle", slack: "U0CJYBGTPAP", channel: "#moretonbaybugle" },
 ];
 export function alertDm(pub, items, site) {
   const L = [`:round_pushpin: *Patch Radar \u2014 ${pub}*`];
@@ -301,25 +303,24 @@ export async function run(ctx) {
       const mine = inPatch.filter((c) => c.relevance >= min);
       const shown = mine.slice(0, ALERT_MAX);
       const near = inPatch.filter((c) => c.relevance < min).slice(0, 3); // near-misses for the quiet-morning heartbeat
-      // Every reporter gets a DM every morning: real alert if anything cleared their bar, otherwise a heartbeat so they know the radar ran.
+      // Every reporter hears from the radar every morning: a real alert if anything cleared their bar, otherwise a heartbeat so they know it ran.
       const msg = mine.length ? alertDm(rep.pub, mine, site) : heartbeatDm(rep.pub, near, site, min);
+      // Post into the reporter's masthead channel. @mention ONLY on real alerts (that's what pushes a notification);
+      // quiet-day heartbeats go in without a mention so reporters aren't pinged for "nothing today" and don't mute the channel.
+      const target = rep.channel || rep.slack; // falls back to a DM if no channel is set
+      const body = mine.length ? `<@${rep.slack}>\n${msg}` : msg;
       let delivered = false, dmErr = null;
-      try { delivered = await dmSlack(ctx, rep.slack, msg); }
-      catch (e) { dmErr = e.message; stats.errors.push(`DM ${rep.name} (${rep.slack}): ${e.message}`); }
+      try { delivered = await dmSlack(ctx, target, body); }
+      catch (e) { dmErr = e.message; stats.errors.push(`Alert ${rep.name} (${target}): ${e.message}`); }
       if (delivered) {
         for (const it of shown) await D.patch(`patch_items?id=eq.${it.id}`, { alerted: true });
         if (mine.length) stats.alerts = (stats.alerts || 0) + 1;
         summary.push(mine.length ? `${rep.name}: ${shown.length} sent` : `${rep.name}: quiet (${near.length} near)`);
       } else {
-        // leave items un-alerted so they retry next run; record why it failed
-        summary.push(`${rep.name}: ${mine.length ? mine.length + " qualified" : "heartbeat"}, DM FAILED${dmErr ? ` (${dmErr})` : ""}`);
-      }
-      // mirror real alerts (and any failure) to the editors' channel; skip mirroring quiet-day heartbeats so #gari stays clean — the recap line still lists them
-      if (mine.length || !delivered) {
-        const tag = delivered
-          ? `:eyes: _Sent to ${rep.name}_`
-          : `:warning: _DM to ${rep.name} FAILED${dmErr ? ` — ${dmErr}` : ""}_ — this is what they *should* have received:`;
-        try { await dmSlack(ctx, ctx.env.GARI_SLACK_CHANNEL || "#gari", `${tag}\n${msg}`); } catch (e) { stats.errors.push(`#gari mirror: ${e.message}`); }
+        // leave items un-alerted so they retry next run; record why it failed (usually: GARI not invited to the channel, or a wrong channel id)
+        summary.push(`${rep.name}: ${mine.length ? mine.length + " qualified" : "heartbeat"}, FAILED${dmErr ? ` (${dmErr})` : ""}`);
+        // on failure, drop the missed alert into #gari so it's never lost and you can see why
+        try { await dmSlack(ctx, ctx.env.GARI_SLACK_CHANNEL || "#gari", `:warning: _${rep.name} alert FAILED to ${target}${dmErr ? ` — ${dmErr}` : ""}_ — missed message:\n${msg}`); } catch (e) { stats.errors.push(`#gari mirror: ${e.message}`); }
       }
     }
     // one-line recap so every morning shows each reporter's outcome at a glance: sent / 0 qualified / DM failed
