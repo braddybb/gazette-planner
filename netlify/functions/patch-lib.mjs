@@ -40,6 +40,20 @@ export function alertDm(pub, items, site) {
   if (items.length > ALERT_MAX) L.push(`_+${items.length - ALERT_MAX} more in your planner_`);
   L.push(`<${site}|Open Patch in your planner>`); return L.join("\n");
 }
+
+// Quiet-morning heartbeat: every reporter hears from the radar daily, even when nothing cleared their bar.
+// Shows the closest near-misses (so they know what's bubbling) and nudges them to tune their alert level.
+export function heartbeatDm(pub, near, site, min) {
+  const L = [`:round_pushpin: *Patch Radar — ${pub}*`, `_Radar ran this morning — nothing cleared your alert level (${min}) yet._`];
+  if (near.length) {
+    L.push("*Closest today* (below your bar):");
+    near.forEach((it) => L.push(`• *${it.relevance}* <${it.url}|${clip(it.title, 110)}> _(${it.source_name})_`));
+    L.push("_Want more like these? Lower your alert level in the planner._");
+  } else {
+    L.push("_Quiet across your sources — nothing new scored yet. I’ll keep watching._");
+  }
+  L.push(`<${site}|Open Patch in your planner>`); return L.join("\n");
+}
 // Reporter alert preferences: latest "patchpref:<slug>:<ts>" row per reporter -> { name: minScore | null(off) }
 export async function loadPrefs(D) {
   const out = {};
@@ -283,26 +297,30 @@ export async function run(ctx) {
       const pref = prefs[rep.name];
       if (pref === null) { summary.push(`${rep.name}: alerts off`); continue; } // switched off by the reporter
       const min = pref == null ? ALERT_MIN : pref;
-      const mine = cand.filter((c) => (c.patches || []).includes(rep.pub) && c.relevance >= min);
-      if (!mine.length) { summary.push(`${rep.name}: 0 qualified`); continue; }
+      const inPatch = cand.filter((c) => (c.patches || []).includes(rep.pub));
+      const mine = inPatch.filter((c) => c.relevance >= min);
       const shown = mine.slice(0, ALERT_MAX);
-      const msg = alertDm(rep.pub, mine, site);
+      const near = inPatch.filter((c) => c.relevance < min).slice(0, 3); // near-misses for the quiet-morning heartbeat
+      // Every reporter gets a DM every morning: real alert if anything cleared their bar, otherwise a heartbeat so they know the radar ran.
+      const msg = mine.length ? alertDm(rep.pub, mine, site) : heartbeatDm(rep.pub, near, site, min);
       let delivered = false, dmErr = null;
       try { delivered = await dmSlack(ctx, rep.slack, msg); }
       catch (e) { dmErr = e.message; stats.errors.push(`DM ${rep.name} (${rep.slack}): ${e.message}`); }
       if (delivered) {
         for (const it of shown) await D.patch(`patch_items?id=eq.${it.id}`, { alerted: true });
-        stats.alerts = (stats.alerts || 0) + 1;
-        summary.push(`${rep.name}: ${shown.length} sent`);
+        if (mine.length) stats.alerts = (stats.alerts || 0) + 1;
+        summary.push(mine.length ? `${rep.name}: ${shown.length} sent` : `${rep.name}: quiet (${near.length} near)`);
       } else {
         // leave items un-alerted so they retry next run; record why it failed
-        summary.push(`${rep.name}: ${mine.length} qualified, DM FAILED${dmErr ? ` (${dmErr})` : ""}`);
+        summary.push(`${rep.name}: ${mine.length ? mine.length + " qualified" : "heartbeat"}, DM FAILED${dmErr ? ` (${dmErr})` : ""}`);
       }
-      // mirror EVERY attempt to the editors' channel — fires whether the DM lands or fails, so an undelivered alert is never invisible
-      const tag = delivered
-        ? `:eyes: _Sent to ${rep.name}_`
-        : `:warning: _DM to ${rep.name} FAILED${dmErr ? ` — ${dmErr}` : ""}_ — this is what they *should* have received:`;
-      try { await dmSlack(ctx, ctx.env.GARI_SLACK_CHANNEL || "#gari", `${tag}\n${msg}`); } catch (e) { stats.errors.push(`#gari mirror: ${e.message}`); }
+      // mirror real alerts (and any failure) to the editors' channel; skip mirroring quiet-day heartbeats so #gari stays clean — the recap line still lists them
+      if (mine.length || !delivered) {
+        const tag = delivered
+          ? `:eyes: _Sent to ${rep.name}_`
+          : `:warning: _DM to ${rep.name} FAILED${dmErr ? ` — ${dmErr}` : ""}_ — this is what they *should* have received:`;
+        try { await dmSlack(ctx, ctx.env.GARI_SLACK_CHANNEL || "#gari", `${tag}\n${msg}`); } catch (e) { stats.errors.push(`#gari mirror: ${e.message}`); }
+      }
     }
     // one-line recap so every morning shows each reporter's outcome at a glance: sent / 0 qualified / DM failed
     try { if (summary.length) await dmSlack(ctx, ctx.env.GARI_SLACK_CHANNEL || "#gari", `:clipboard: *Patch Radar — run complete*\n${summary.join(" · ")}`); } catch {}
