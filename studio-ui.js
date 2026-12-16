@@ -1,6 +1,18 @@
 'use strict';
 // Gazette Studio — editor UI: canvas, selection, inspector, templates, auto-fill, export.
-var SUPA_URL = 'https://asgyshkafnrqknnmkbfo.supabase.co', SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFzZ3lzaGthZm5ycWtubm1rYmZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAwMjk1MzUsImV4cCI6MjA5NTYwNTUzNX0.ry-VmO4TDzGAQnLVPQfLzL9jjfJhSGOrqBD_8LRL8PM';
+var SUPA_URL = 'https://asgyshkafnrqknnmkbfo.supabase.co', SUPA_KEY = 'sb_publishable_fpHi1Cg3LIDcUkFK5O0IHg_nEoYFcx2';
+// Supabase key shim (Dec 2026): new sb_ keys go in the apikey header only, never as a Bearer token.
+(function(){ if (window.__gazetteSupaShim) return; window.__gazetteSupaShim = true; var of = window.fetch.bind(window);
+  var isSb = function(v){ return typeof v === 'string' && /^Bearer\s+sb_/i.test(v); };
+  window.fetch = function(input, init){ try {
+    var url = typeof input === 'string' ? input : (input && input.url) || String(input || '');
+    if (url.indexOf(SUPA_URL) === 0) {
+      if (init && init.headers) { var h = init.headers;
+        if (h instanceof Headers) { if (isSb(h.get('authorization'))) { var c1 = new Headers(h); c1.delete('authorization'); init = Object.assign({}, init, { headers: c1 }); } }
+        else if (Array.isArray(h)) { if (h.some(function(p){ return p[0].toLowerCase() === 'authorization' && isSb(p[1]); })) init = Object.assign({}, init, { headers: h.filter(function(p){ return p[0].toLowerCase() !== 'authorization'; }) }); }
+        else { var k = Object.keys(h).filter(function(n){ return n.toLowerCase() === 'authorization'; })[0]; if (k && isSb(h[k])) { var c2 = Object.assign({}, h); delete c2[k]; init = Object.assign({}, init, { headers: c2 }); } }
+      } else if (input instanceof Request && isSb(input.headers.get('authorization'))) { var c3 = new Headers(input.headers); c3.delete('authorization'); input = new Request(input, { headers: c3 }); }
+    } } catch (e) {} return of(input, init); }; })();
 var sb = null, SESSION = null;
 var DOC = { brand: 'em', size: 'portrait', pages: [], cur: 0, caption: '' };
 var SEL = null, MODE = 'add', SCALE = 1, HIST = [], FUT = [], DRAG = null, GUIDES = [];

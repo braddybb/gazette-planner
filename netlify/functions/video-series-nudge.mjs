@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // ─────────────────────────────────────────────────
 // Weekly nudge: if Nick hasn't logged a NEW series approach this week,
 // DM the editorial director on Friday afternoon (Sydney time).

@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 // /videotask  —  Slack slash command that drops a task onto the Video Desk's
 // "Needs your eye" box.

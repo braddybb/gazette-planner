@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 // Impact Radar — shared engine (imported by impact-run-background.mjs and
 // impact-digest.mjs). Zero dependencies.

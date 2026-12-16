@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 // /assign  —  Slack slash command that drops an "Editor assignment" card into a
 // reporter's Planner, under Extra stories (or into their Impact / Election / first-empty slot), in the chosen week (defaults to this week).

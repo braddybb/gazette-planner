@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // Patch Radar scheduler: 7:15am Sydney, Mon–Fri (cron is UTC, so both daylight-saving offsets are scheduled and the hour is checked here).
 export const config = { schedule: "15 20,21 * * 0-4" };
 export function sydneyNow(now = new Date()) {

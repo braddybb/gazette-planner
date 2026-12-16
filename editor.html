@@ -200,6 +200,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
 #impact-view{display:none;padding:1.5rem 2rem;max-width:980px;margin:0 auto}
 #election-view{display:none;padding:1.5rem 2rem;max-width:980px;margin:0 auto}
 #todo-rollup-view{display:none;padding:1.5rem 2rem;max-width:980px;margin:0 auto}
+#events-rollup-view{display:none;padding:1.5rem 2rem;max-width:980px;margin:0 auto}
 #foi-rollup-view{display:none;padding:1.5rem 2rem;max-width:980px;margin:0 auto}
 #bank-rollup-view{display:none;padding:1.5rem 2rem;max-width:980px;margin:0 auto}
 #resources-admin-view{display:none;padding:1.5rem 2rem;max-width:760px;margin:0 auto}
@@ -1407,6 +1408,7 @@ details.vd-more summary::-webkit-details-marker{display:none}
     <button class="tool" id="leaderboard-btn" onclick="openLeaderboard()" title="Gold stars — everyone's tally">&#11088;</button>
     <button class="tool" id="impact-radar-btn" onclick="openImpactRadar()" title="Impact Radar — climate, energy &amp; environment leads">&#128225;</button>
     <button class="tool" id="patch-radar-btn" onclick="openPatchRadar()" title="Patch Radar — sources, health and scan for each masthead's patch">&#128205;</button>
+    <button class="tool" id="events-rollup-btn" onclick="openTool('events', openEventsRollup)" title="Events — What's On approvals by masthead">&#128197;<span class="tool-dot" id="dot-events"></span></button>
     <button class="tool" id="video-desk-btn" onclick="openVideoDesk()" title="Video Desk — Nick's board + your rollup">&#127909;</button>
     <button class="tool" id="ideas-btn" onclick="window.open('/evergreen','_blank','noopener')" title="Evergreen video ideas — researched ideas reporters can grab">&#128161;</button>
     <button class="signout-btn" onclick="editorSignOut()">Sign out</button>
@@ -1467,6 +1469,17 @@ details.vd-more summary::-webkit-details-marker{display:none}
       </div>
     </div>
     <div id="election-body"></div>
+  </div>
+
+  <div id="events-rollup-view">
+    <button class="back-btn" onclick="closeEventsRollup()">&#8592; Back to all reporters</button>
+    <div class="wr-header">
+      <div>
+        <div class="wr-title">What&rsquo;s On events</div>
+        <div class="wr-sub">What&rsquo;s waiting on each masthead&rsquo;s events page — read-only, reporters approve their own in the Planner</div>
+      </div>
+    </div>
+    <div id="events-rollup-body"></div>
   </div>
 
   <div id="todo-rollup-view">
@@ -1575,7 +1588,19 @@ details.vd-more summary::-webkit-details-marker{display:none}
 
 <script>
 const SUPA_URL = 'https://asgyshkafnrqknnmkbfo.supabase.co';
-const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFzZ3lzaGthZm5ycWtubm1rYmZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAwMjk1MzUsImV4cCI6MjA5NTYwNTUzNX0.ry-VmO4TDzGAQnLVPQfLzL9jjfJhSGOrqBD_8LRL8PM';
+const SUPA_KEY = 'sb_publishable_fpHi1Cg3LIDcUkFK5O0IHg_nEoYFcx2';
+// Supabase key shim (Dec 2026): new sb_ keys go in the apikey header only, never as a Bearer token.
+(function(){ if (window.__gazetteSupaShim) return; window.__gazetteSupaShim = true; var of = window.fetch.bind(window);
+  var isSb = function(v){ return typeof v === 'string' && /^Bearer\s+sb_/i.test(v); };
+  window.fetch = function(input, init){ try {
+    var url = typeof input === 'string' ? input : (input && input.url) || String(input || '');
+    if (url.indexOf(SUPA_URL) === 0) {
+      if (init && init.headers) { var h = init.headers;
+        if (h instanceof Headers) { if (isSb(h.get('authorization'))) { var c1 = new Headers(h); c1.delete('authorization'); init = Object.assign({}, init, { headers: c1 }); } }
+        else if (Array.isArray(h)) { if (h.some(function(p){ return p[0].toLowerCase() === 'authorization' && isSb(p[1]); })) init = Object.assign({}, init, { headers: h.filter(function(p){ return p[0].toLowerCase() !== 'authorization'; }) }); }
+        else { var k = Object.keys(h).filter(function(n){ return n.toLowerCase() === 'authorization'; })[0]; if (k && isSb(h[k])) { var c2 = Object.assign({}, h); delete c2[k]; init = Object.assign({}, init, { headers: c2 }); } }
+      } else if (input instanceof Request && isSb(input.headers.get('authorization'))) { var c3 = new Headers(input.headers); c3.delete('authorization'); input = new Request(input, { headers: c3 }); }
+    } } catch (e) {} return of(input, init); }; })();
 const TABLE   = 'planner_stories';
 
 // ── Editorial calendar: Victoria reporting moments ──
@@ -3703,7 +3728,7 @@ let WR_DATA = null; // cached once generated, until the user navigates away
 
 function hideAllViews(){
   document.body.classList.remove('vd-open');
-  ['main-view','drilldown','weekly-review','impact-view','election-view','todo-rollup-view','foi-rollup-view','bank-rollup-view','resources-admin-view','leaderboard-view','video-desk-view','impact-radar-view','patch-radar-view'].forEach(function(id){ var el=document.getElementById(id); if(el) el.style.display='none'; });
+  ['main-view','drilldown','weekly-review','impact-view','election-view','todo-rollup-view','foi-rollup-view','bank-rollup-view','resources-admin-view','leaderboard-view','video-desk-view','impact-radar-view','patch-radar-view','events-rollup-view'].forEach(function(id){ var el=document.getElementById(id); if(el) el.style.display='none'; });
 }
 async function openWeeklyReview() {
   hideAllViews();
@@ -7293,6 +7318,46 @@ supa.auth.onAuthStateChange(function(event){
   }
 });
 
+</script>
+
+<script>
+// ── EVENTS ROLLUP (read-only) ─────────────────────────────────────────────
+// What's waiting on each masthead's What's On page. Reporters approve their own in the Planner.
+const EVENTS_ROLLUP_SITES = { 'north-shore-lorikeet': { name: 'North Shore Lorikeet', url: 'https://lorikeet-events.netlify.app' } };
+function openEventsRollup(){ hideAllViews(); document.getElementById('events-rollup-view').style.display = 'block'; loadEventsRollup(); }
+function closeEventsRollup(){ document.getElementById('events-rollup-view').style.display = 'none'; document.getElementById('main-view').style.display = 'block'; }
+async function loadEventsRollup(){
+  const body = document.getElementById('events-rollup-body');
+  const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  body.innerHTML = '<div class="wr-loading"><div class="wr-spin"></div>Gathering events across the network...</div>';
+  try {
+    const { data, error } = await supa.from('events').select('id,masthead,status,source,title,venue,suburb,start_date,end_date,dates,recurrence,recur_until,created_at,organiser_name').limit(5000);
+    if (error) throw error;
+    const t = new Date(); const today = t.getFullYear() + '-' + String(t.getMonth()+1).padStart(2,'0') + '-' + String(t.getDate()).padStart(2,'0');
+    const last = r => (r.recurrence && r.recurrence !== 'none') ? (r.recur_until || '9999-12-31') : (Array.isArray(r.dates) && r.dates.length ? r.dates[r.dates.length-1] : (r.end_date || r.start_date));
+    const rows = (data || []).filter(r => last(r) >= today);
+    const fmt = k => { const [y,m,d] = k.split('-').map(Number); return new Date(y, m-1, d).toLocaleDateString('en-AU', { weekday:'short', day:'numeric', month:'short' }); };
+    let html = '';
+    Object.keys(EVENTS_ROLLUP_SITES).forEach(slug => {
+      const site = EVENTS_ROLLUP_SITES[slug];
+      const mine = rows.filter(r => r.masthead === slug);
+      const waiting = mine.filter(r => r.status === 'pending');
+      const readers = waiting.filter(r => r.source === 'submission');
+      const live = mine.filter(r => r.status === 'approved').length;
+      const oldest = waiting.reduce((m, r) => (!m || r.created_at < m) ? r.created_at : m, null);
+      const days = oldest ? Math.floor((Date.now() - Date.parse(oldest)) / 864e5) : 0;
+      const reporter = (typeof REPORTERS !== 'undefined' ? REPORTERS.filter(r => r.pub === site.name).map(r => r.name) : []).join(', ');
+      const stat = (n, label, warn) => '<div style="background:#fff;border:1px solid #E5E3DA;border-radius:10px;padding:10px 14px;min-width:120px"><div style="font-size:22px;font-weight:700;color:' + (warn ? '#b4472a' : '#1B1B18') + '">' + n + '</div><div style="font-size:12px;color:#8a887e">' + label + '</div></div>';
+      html += '<div class="wr-section"><div class="wr-section-title">' + E(site.name) + (reporter ? ' <span style="font-weight:500;color:#8a887e">· ' + E(reporter) + '</span>' : '') + ' <a href="' + E(site.url) + '" target="_blank" rel="noopener noreferrer" style="font-size:12px;font-weight:600;margin-left:8px">Live page &#8599;</a></div>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 12px">' + stat(waiting.length, 'waiting for approval', days >= 3 && waiting.length) + stat(readers.length, 'reader submissions waiting', readers.length && days >= 2) + stat(live, 'live on the page') + stat(waiting.length ? days + 'd' : '—', 'oldest waiting', days >= 3) + '</div>' +
+        (readers.length ? '<div style="font-size:12.5px;font-weight:700;color:#4a4a44;margin:4px 0 6px">Reader submissions waiting</div>' + readers.map(r => '<div style="font-size:13px;padding:6px 0;border-top:1px solid #EFEDE4"><b>' + E(r.title) + '</b> · ' + E(fmt(r.start_date)) + (r.venue || r.suburb ? ' · ' + E([r.venue, r.suburb].filter(Boolean).join(', ')) : '') + (r.organiser_name ? ' <span style="color:#8a887e">— from ' + E(r.organiser_name) + '</span>' : '') + '</div>').join('') : '<div style="font-size:13px;color:#8a887e">No reader submissions waiting.</div>') +
+        '</div>';
+    });
+    body.innerHTML = html || '<div class="wr-loading">No events pages set up yet.</div>';
+    const dot = document.getElementById('dot-events');
+    if (dot) dot.classList.toggle('show', rows.some(r => r.status === 'pending' && r.source === 'submission'));
+  } catch(e){ console.warn('Events rollup failed:', e); body.innerHTML = '<div class="wr-loading">Couldn’t load events.</div>'; }
+}
 </script>
 
 </body>

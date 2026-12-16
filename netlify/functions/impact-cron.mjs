@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 // Impact Radar — the ONE automatic scan: 6:30am Sydney, Monday–Friday, so the 7am
 // Slack digest and the Radar are fresh when the day starts. Any other scan happens

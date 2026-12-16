@@ -1029,6 +1029,20 @@ padding:5px 12px;border-radius:999px}
 .pt-btn:disabled{opacity:.55;cursor:default}
 .pt-mention{display:inline-block;background:#FFF1C9;color:#6b5000;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:600;margin-left:6px}
 .pt-empty{padding:28px 8px;color:#8a887e;font-size:13.5px;text-align:center}
+.ev-sep{width:1px;height:20px;background:#D9D6CC;margin:0 4px}
+.ev-top{display:flex;gap:12px;align-items:flex-start}
+.ev-date{min-width:92px;max-width:110px;background:#EFEDE4;border-radius:9px;padding:6px 8px;font-size:12px;font-weight:700;color:#3a3a34;line-height:1.3}
+.ev-date span{display:block;font-weight:600;color:#6b6a62;margin-top:2px}
+.ev-pill{display:inline-block;font-size:10.5px;font-weight:700;border-radius:20px;padding:1px 8px;margin-right:6px;background:#EFEDE4;color:#4a4a44;vertical-align:1px}
+.ev-council{background:#ece7ff;color:#5b3fb8}.ev-reader{background:#e3f6fc;color:#136f8a}.ev-warn{background:#FFF1C9;color:#6b5000}.ev-feat{background:#fcdb3b;color:#1B1B18}
+#ev-bulk{display:flex;gap:12px;align-items:center;margin:0 0 12px;flex-wrap:wrap}
+#ev-bulk:empty{display:none}
+.ev-editing{border-color:#3A5BDF}
+.ev-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px 10px}
+.ev-f{display:flex;flex-direction:column;gap:3px;font-size:11.5px;font-weight:600;color:#6b6a62}
+.ev-f input,.ev-f select,.ev-f textarea{border:1px solid #D9D6CC;border-radius:8px;padding:6px 8px;font-family:inherit;font-size:13px;color:#1B1B18;background:#fff}
+.pt-btn[disabled]{opacity:.55;cursor:default}
+@media(max-width:600px){.ev-top{flex-direction:column}.ev-date{max-width:none}}
 
 #patch-nav-label:empty::before{content:'Patch'}
 .more-menu .sound-toggle::after{content:'Sound';margin-left:2px;font-size:13px}
@@ -1166,6 +1180,9 @@ padding:5px 12px;border-radius:999px}
 </button>
 <button class="bank-nav" id="patch-nav" onclick="showPatchView()" title="Local news, council, court and politician leads for your patch">
 <span>&#128205;</span><span id="patch-nav-label">Patch</span>
+</button>
+<button class="bank-nav" id="events-nav" onclick="showEventsView()" style="display:none" title="Council and reader events waiting for your What's On page">
+<span>&#128197;</span><span id="events-nav-label">Events</span>
 </button>
 <a class="bank-nav menu-item" id="ideas-nav" href="/evergreen" target="_blank" rel="noopener noreferrer" title="Evergreen video ideas for your patch — grab one and make a short video" style="text-decoration:none">
 <span>&#128161;</span><span>Video ideas</span>
@@ -1321,6 +1338,16 @@ padding:5px 12px;border-radius:999px}
 <div id="pt-list"></div>
 </div>
 </div>
+<div id="events-view" style="display:none">
+<div class="res-wrap pt-wrap">
+<button class="bank-back" onclick="showStoriesView()">&#8592; Back to my week</button>
+<h2 style="margin:0 0 6px">&#128197; Events</h2>
+<p class="res-intro">Events waiting to go on the <span id="ev-mh"></span> What&rsquo;s On page. Council listings come in automatically every few hours; reader submissions come from the form on the page. Approve what belongs, fix anything that&rsquo;s off, and reject anything that isn&rsquo;t a real event in your patch. <a id="ev-public" href="#" target="_blank" rel="noopener noreferrer">See the live page &#8599;</a></p>
+<div class="pt-bar" id="ev-bar"></div>
+<div id="ev-bulk"></div>
+<div id="ev-list"></div>
+</div>
+</div>
 <div id="resources-view" style="display:none">
 <div class="res-wrap">
 <button class="bank-back" onclick="showStoriesView()">&#8592; Back to my week</button>
@@ -1444,7 +1471,19 @@ console.warn('Slack notification failed (non-critical):', e);
 }
 }
 
-const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFzZ3lzaGthZm5ycWtubm1rYmZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAwMjk1MzUsImV4cCI6MjA5NTYwNTUzNX0.ry-VmO4TDzGAQnLVPQfLzL9jjfJhSGOrqBD_8LRL8PM';
+const SUPA_KEY = 'sb_publishable_fpHi1Cg3LIDcUkFK5O0IHg_nEoYFcx2';
+// Supabase key shim (Dec 2026): new sb_ keys go in the apikey header only, never as a Bearer token.
+(function(){ if (window.__gazetteSupaShim) return; window.__gazetteSupaShim = true; var of = window.fetch.bind(window);
+  var isSb = function(v){ return typeof v === 'string' && /^Bearer\s+sb_/i.test(v); };
+  window.fetch = function(input, init){ try {
+    var url = typeof input === 'string' ? input : (input && input.url) || String(input || '');
+    if (url.indexOf(SUPA_URL) === 0) {
+      if (init && init.headers) { var h = init.headers;
+        if (h instanceof Headers) { if (isSb(h.get('authorization'))) { var c1 = new Headers(h); c1.delete('authorization'); init = Object.assign({}, init, { headers: c1 }); } }
+        else if (Array.isArray(h)) { if (h.some(function(p){ return p[0].toLowerCase() === 'authorization' && isSb(p[1]); })) init = Object.assign({}, init, { headers: h.filter(function(p){ return p[0].toLowerCase() !== 'authorization'; }) }); }
+        else { var k = Object.keys(h).filter(function(n){ return n.toLowerCase() === 'authorization'; })[0]; if (k && isSb(h[k])) { var c2 = Object.assign({}, h); delete c2[k]; init = Object.assign({}, init, { headers: c2 }); } }
+      } else if (input instanceof Request && isSb(input.headers.get('authorization'))) { var c3 = new Headers(input.headers); c3.delete('authorization'); input = new Request(input, { headers: c3 }); }
+    } } catch (e) {} return of(input, init); }; })();
 const TABLE = 'planner_stories';
 
 // Global Supabase client — created once, used for every auth + data call.
@@ -1866,6 +1905,7 @@ loadGoldStar();
 loadResources();
 loadBank();
 loadTodos();
+if (typeof evInit === 'function') evInit();
 }
 
 // Intercept back button
@@ -2455,6 +2495,7 @@ catch(e) { console.error('Could not update FOI status:', e); }
 }
 
 function showStoriesView() {
+{ const _ev = document.getElementById('events-view'); if (_ev) _ev.style.display = 'none'; }
 document.getElementById('stories-view').style.display = 'block';
 document.getElementById('patch-view').style.display = 'none';
 document.getElementById('foi-view').style.display = 'none';
@@ -2462,6 +2503,7 @@ document.getElementById('bank-view').style.display = 'none';
 document.getElementById('resources-view').style.display = 'none';
 }
 function showFOIView() {
+{ const _ev = document.getElementById('events-view'); if (_ev) _ev.style.display = 'none'; }
 document.getElementById('stories-view').style.display = 'none';
 document.getElementById('patch-view').style.display = 'none';
 document.getElementById('foi-view').style.display = 'block';
@@ -2528,6 +2570,7 @@ let PATCH_ITEMS = [], PATCH_FILTER = 'top', PATCH_LOADED = false, PATCH_PITCHED 
 function ptGap(r){ return r.covered === false && r.kind === 'local news' && r.relevance >= 60; }
 function ptStore(k, v){ try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || '{}'); localStorage.setItem(k, JSON.stringify(v)); } catch(e){ return v === undefined ? {} : null; } }
 function showPatchView(){
+{ const _ev = document.getElementById('events-view'); if (_ev) _ev.style.display = 'none'; }
 ['stories-view','foi-view','bank-view','resources-view'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
 document.getElementById('patch-view').style.display = 'block';
 PATCH_PITCHED = ptStore('pt_pitched_' + USER.name); PATCH_HIDDEN = ptStore('pt_hidden_' + USER.name); PATCH_BANKED = ptStore('pt_banked_' + USER.name);
@@ -2639,6 +2682,7 @@ if (typeof updateBankBadge === 'function') updateBankBadge();
 } catch(e){ delete PATCH_BANKED[id]; renderPatch(); alert('Could not add that to your bank. Try again.'); }
 }
 function showBankView(){
+{ const _ev = document.getElementById('events-view'); if (_ev) _ev.style.display = 'none'; }
 document.getElementById('stories-view').style.display='none';
 document.getElementById('foi-view').style.display='none';
 document.getElementById('resources-view').style.display='none';
@@ -2687,6 +2731,7 @@ catch(e){ MY_READ.done[k] = !on; renderResources(RES_ALL); updateReadBadge(); al
 }
 // ── Resources (read-only list of editor-curated links, stored in system_flags) ──
 function showResourcesView(){
+{ const _ev = document.getElementById('events-view'); if (_ev) _ev.style.display = 'none'; }
 document.getElementById('stories-view').style.display='none';
 document.getElementById('foi-view').style.display='none';
 document.getElementById('bank-view').style.display='none';
@@ -5658,5 +5703,176 @@ showResetPanel();
 });
 
 </script>
+<script>
+// ── EVENTS (What's On approvals) ──────────────────────────────────────────
+// Council listings (imported automatically) and reader submissions for the
+// reporter's masthead What's On page. Reporters approve, fix or reject them here.
+const EVENTS_SITES = {
+  'North Shore Lorikeet': { slug: 'north-shore-lorikeet', url: 'https://lorikeet-events.netlify.app', areas: ['Hornsby','Ku-ring-gai','Willoughby','North Sydney','Lane Cove','Hunters Hill'] }
+};
+const EV_CATS = ['Markets','Festive','Music & performance','Arts & culture','Kids & family','Food & drink','Sport & fitness','Talks & workshops','Seniors','Community','Environment'];
+let EV_ROWS = [], EV_TAB = 'review', EV_SRC = '', EV_EDIT = null, EV_PITCHED = {};
+const evSite = () => (typeof USER !== 'undefined' && USER) ? EVENTS_SITES[USER.pub] : null;
+const evE = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const evToday = () => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth()+1).padStart(2,'0') + '-' + String(t.getDate()).padStart(2,'0'); };
+const evLast = r => (r.recurrence && r.recurrence !== 'none') ? (r.recur_until || '9999-12-31') : (Array.isArray(r.dates) && r.dates.length ? r.dates[r.dates.length-1] : (r.end_date || r.start_date));
+const evNext = r => { const t = evToday(); if (Array.isArray(r.dates) && r.dates.length) return r.dates.find(d => d >= t) || r.dates[r.dates.length-1]; return r.start_date; };
+function evD(k){ if (!k) return ''; const [y,m,d] = k.split('-').map(Number); return new Date(y, m-1, d).toLocaleDateString('en-AU', { weekday:'short', day:'numeric', month:'short' }); }
+function evT(t){ if (!t) return ''; const [h,m] = t.split(':').map(Number); return ((h+11)%12+1) + (m ? ':' + String(m).padStart(2,'0') : '') + (h >= 12 ? 'pm' : 'am'); }
+const evNorm = s => String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function evDupe(r){ return EV_ROWS.some(o => o.id !== r.id && o.status !== 'rejected' && o.start_date === r.start_date && evNorm(o.title) === evNorm(r.title)); }
+
+function evHideOthers(){ ['stories-view','foi-view','bank-view','resources-view','patch-view'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; }); }
+function evInit(){
+  const site = evSite(), btn = document.getElementById('events-nav');
+  if (!btn) return;
+  btn.style.display = site ? '' : 'none';
+  if (site) evLoad(true);
+}
+function showEventsView(){
+  const site = evSite(); if (!site) return;
+  evHideOthers();
+  document.getElementById('events-view').style.display = 'block';
+  document.getElementById('ev-mh').textContent = USER.pub;
+  const pub = document.getElementById('ev-public'); pub.href = site.url;
+  try { EV_PITCHED = JSON.parse(localStorage.getItem('ev_pitched_' + USER.name) || '{}'); } catch(e){ EV_PITCHED = {}; }
+  evLoad(false);
+}
+async function evLoad(quiet){
+  const site = evSite(); if (!site) return;
+  const list = document.getElementById('ev-list');
+  if (!quiet && !EV_ROWS.length && list) list.innerHTML = '<div class="pt-empty">Loading events…</div>';
+  try {
+    const { data, error } = await supa.from('events')
+      .select('id,title,description,category,area,suburb,venue,address,start_date,end_date,start_time,end_time,all_day,recurrence,recur_until,dates,cost,url,source,source_url,status,featured,organiser_name,organiser_email,created_at')
+      .eq('masthead', site.slug).order('start_date', { ascending: true }).limit(2000);
+    if (error) throw error;
+    const t = evToday();
+    EV_ROWS = (data || []).filter(r => evLast(r) >= t);
+    evBadge();
+    if (!quiet || document.getElementById('events-view').style.display === 'block') evRender();
+  } catch(e){
+    console.warn('Events load failed:', e);
+    if (!quiet && list) list.innerHTML = '<div class="pt-empty">Couldn’t load events. If this keeps happening, tell your editor.</div>';
+  }
+}
+function evBadge(){
+  const n = EV_ROWS.filter(r => r.status === 'pending').length;
+  const lbl = document.getElementById('events-nav-label');
+  if (lbl) lbl.textContent = n ? 'Events (' + n + ')' : 'Events';
+}
+function evTab(t){ EV_TAB = t; EV_EDIT = null; evRender(); }
+function evSrc(s){ EV_SRC = s; evRender(); }
+function evShown(){
+  return EV_ROWS.filter(r => (EV_TAB === 'review' ? r.status === 'pending' : EV_TAB === 'live' ? r.status === 'approved' : r.status === 'rejected') && (!EV_SRC || r.source === EV_SRC));
+}
+function evRender(){
+  const bar = document.getElementById('ev-bar'), list = document.getElementById('ev-list'), bulk = document.getElementById('ev-bulk');
+  const cnt = s => EV_ROWS.filter(r => r.status === s).length;
+  const subs = EV_ROWS.filter(r => r.status === 'pending' && r.source === 'submission').length;
+  bar.innerHTML =
+    '<button class="pt-chip' + (EV_TAB === 'review' ? ' on' : '') + '" onclick="evTab(\'review\')">Needs review (' + cnt('pending') + ')</button>' +
+    '<button class="pt-chip' + (EV_TAB === 'live' ? ' on' : '') + '" onclick="evTab(\'live\')">Live (' + cnt('approved') + ')</button>' +
+    '<button class="pt-chip' + (EV_TAB === 'rejected' ? ' on' : '') + '" onclick="evTab(\'rejected\')">Rejected</button>' +
+    '<span class="ev-sep"></span>' +
+    '<button class="pt-chip' + (!EV_SRC ? ' on' : '') + '" onclick="evSrc(\'\')">All sources</button>' +
+    '<button class="pt-chip' + (EV_SRC === 'submission' ? ' on' : '') + '" onclick="evSrc(\'submission\')">Reader submissions' + (subs ? ' (' + subs + ')' : '') + '</button>' +
+    '<button class="pt-chip' + (EV_SRC === 'council' ? ' on' : '') + '" onclick="evSrc(\'council\')">Council listings</button>';
+  const rows = evShown();
+  if (EV_TAB === 'live') rows.sort((a, b) => evNext(a).localeCompare(evNext(b)));
+  else if (EV_TAB === 'review') rows.sort((a, b) => ((a.source === 'submission' ? 0 : 1) - (b.source === 'submission' ? 0 : 1)) || evNext(a).localeCompare(evNext(b)));
+  bulk.innerHTML = (EV_TAB === 'review' && rows.length > 1) ? '<button class="pt-btn pri" onclick="evApproveAll()">Approve all ' + rows.length + ' shown</button><span class="pt-scanmsg">Check reader submissions one by one first.</span>' : '';
+  if (!rows.length){
+    list.innerHTML = '<div class="pt-empty">' + (EV_TAB === 'review' ? 'Nothing waiting. New council events come in every few hours.' : EV_TAB === 'live' ? 'Nothing live yet. Approve some events and they’ll show on the page.' : 'Nothing rejected.') + '</div>';
+    return;
+  }
+  list.innerHTML = rows.map(evCard).join('');
+}
+function evCard(r){
+  if (EV_EDIT === r.id) return evEditCard(r);
+  const multi = Array.isArray(r.dates) && r.dates.length > 1;
+  let when = evD(evNext(r));
+  if (multi) when += ' + ' + (r.dates.filter(d => d >= evToday()).length - 1) + ' more dates';
+  else if (r.end_date && r.end_date !== r.start_date) when += ' to ' + evD(r.end_date);
+  if (r.recurrence && r.recurrence !== 'none') when += ' · repeats ' + r.recurrence;
+  const time = r.all_day ? 'All day' : (r.start_time ? evT(r.start_time) + (r.end_time ? '–' + evT(r.end_time) : '') : '');
+  const where = [r.venue, r.suburb].filter(Boolean).join(', ');
+  const src = r.source === 'council' ? '<span class="ev-pill ev-council">Council</span>' : r.source === 'submission' ? '<span class="ev-pill ev-reader">Reader</span>' : '<span class="ev-pill">Newsroom</span>';
+  const flags = (evDupe(r) ? '<span class="ev-pill ev-warn">Possible duplicate</span>' : '') + (r.featured ? '<span class="ev-pill ev-feat">Featured</span>' : '');
+  const link = r.source_url || r.url;
+  const meta = [r.category, r.area, r.cost].filter(Boolean).map(evE).join(' · ');
+  const who = r.source === 'submission' && (r.organiser_name || r.organiser_email) ? '<div class="pt-meta">Sent in by ' + evE(r.organiser_name || '') + (r.organiser_email ? ' · <a href="mailto:' + evE(r.organiser_email) + '">' + evE(r.organiser_email) + '</a>' : '') + '</div>' : '';
+  const desc = r.description ? '<div class="pt-why">' + evE(r.description) + '</div>' : '';
+  let actions;
+  if (r.status === 'pending') actions = '<button class="pt-btn pri" onclick="evSet(\'' + r.id + '\',\'approved\')">Approve</button><button class="pt-btn" onclick="evEditOpen(\'' + r.id + '\')">Edit</button><button class="pt-btn" onclick="evSet(\'' + r.id + '\',\'rejected\')">Reject</button>';
+  else if (r.status === 'approved') actions = '<button class="pt-btn" onclick="evEditOpen(\'' + r.id + '\')">Edit</button><button class="pt-btn" onclick="evSet(\'' + r.id + '\',\'rejected\')">Take down</button>';
+  else actions = '<button class="pt-btn" onclick="evSet(\'' + r.id + '\',\'pending\')">Move back to review</button>';
+  actions += '<button class="pt-btn" onclick="evPitch(\'' + r.id + '\')"' + (EV_PITCHED[r.id] ? ' disabled' : '') + '>' + (EV_PITCHED[r.id] ? 'Added to to-do' : 'Pitch as a story') + '</button>';
+  return '<div class="pt-card"><div class="ev-top"><div class="ev-date">' + evE(when) + (time ? '<span>' + evE(time) + '</span>' : '') + '</div><div style="flex:1;min-width:0">' +
+    (link ? '<a class="pt-title" href="' + evE(link) + '" target="_blank" rel="noopener noreferrer">' + evE(r.title) + ' <span class="res-ext">&#8599;</span></a>' : '<span class="pt-title">' + evE(r.title) + '</span>') +
+    '<div class="pt-meta">' + src + flags + evE(where) + (meta ? ' · ' + meta : '') + '</div>' + who + desc +
+    '<div class="pt-actions">' + actions + '</div></div></div></div>';
+}
+function evEditOpen(id){ EV_EDIT = id; evRender(); }
+function evEditCard(r){
+  const site = evSite();
+  const opt = (list, v) => '<option value="">—</option>' + list.map(x => '<option' + (x === v ? ' selected' : '') + '>' + evE(x) + '</option>').join('');
+  const f = (k, label, type) => '<label class="ev-f"><span>' + label + '</span><input id="evf-' + k + '" type="' + (type || 'text') + '" value="' + evE(type === 'time' ? String(r[k] || '').slice(0,5) : (r[k] || '')) + '"></label>';
+  return '<div class="pt-card ev-editing"><div class="ev-grid">' + f('title','Title') + f('start_date','Date','date') + f('end_date','Ends (multi-day)','date') + f('start_time','Start','time') + f('end_time','End','time') +
+    f('venue','Venue') + f('suburb','Suburb') + f('address','Address') + f('cost','Cost') +
+    '<label class="ev-f"><span>Category</span><select id="evf-category">' + opt(EV_CATS, r.category) + '</select></label>' +
+    '<label class="ev-f"><span>Council area</span><select id="evf-area">' + opt(site.areas, r.area) + '</select></label>' +
+    f('url','Website / booking link','url') + '</div>' +
+    '<label class="ev-f" style="margin-top:8px"><span>Description (optional — keep it to the facts, in your own words)</span><textarea id="evf-description" rows="3">' + evE(r.description || '') + '</textarea></label>' +
+    '<div class="pt-actions"><button class="pt-btn pri" onclick="evSave(\'' + r.id + '\',' + (r.status !== 'approved') + ')">' + (r.status === 'approved' ? 'Save' : 'Save &amp; approve') + '</button>' +
+    (r.status !== 'approved' ? '<button class="pt-btn" onclick="evSave(\'' + r.id + '\',false)">Save</button>' : '') +
+    '<button class="pt-btn" onclick="evEditOpen(null)">Cancel</button></div></div>';
+}
+async function evUpdate(ids, patch){
+  for (let i = 0; i < ids.length; i += 100){
+    const { error } = await supa.from('events').update(patch).in('id', ids.slice(i, i + 100));
+    if (error) throw error;
+  }
+  EV_ROWS.forEach(r => { if (ids.includes(r.id)) Object.assign(r, patch); });
+}
+async function evStamp(status){
+  const { data: { session } } = await supa.auth.getSession();
+  return { status, reviewed_by: session ? session.user.id : null, reviewed_at: new Date().toISOString() };
+}
+async function evSet(id, status){
+  try { await evUpdate([id], await evStamp(status)); evBadge(); evRender(); }
+  catch(e){ console.warn(e); alert('Couldn’t save that. Try again.'); }
+}
+async function evSave(id, approve){
+  const g = k => { const el = document.getElementById('evf-' + k); const v = el ? el.value.trim() : ''; return v === '' ? null : v; };
+  const patch = {}; ['title','start_date','end_date','start_time','end_time','venue','suburb','address','cost','category','area','url','description'].forEach(k => patch[k] = g(k));
+  if (!patch.title || !patch.start_date){ alert('An event needs a title and a date.'); return; }
+  if (patch.end_date && patch.end_date < patch.start_date){ alert('The end date is before the start date.'); return; }
+  if (patch.url && !/^https?:\/\//i.test(patch.url)){ alert('Links need to start with https://'); return; }
+  const r = EV_ROWS.find(x => x.id === id);
+  // a hand-picked date replaces the council's list of dates
+  if (r && Array.isArray(r.dates) && r.dates.length && patch.start_date !== r.start_date) patch.dates = null;
+  if (approve) Object.assign(patch, await evStamp('approved'));
+  try { await evUpdate([id], patch); EV_EDIT = null; evBadge(); evRender(); }
+  catch(e){ console.warn(e); alert('Couldn’t save that. Try again.'); }
+}
+async function evApproveAll(){
+  const rows = evShown(); const subs = rows.filter(r => r.source === 'submission').length;
+  if (!confirm('Approve ' + rows.length + ' events?' + (subs ? '\n\n' + subs + ' of them are reader submissions. Have you checked those?' : ''))) return;
+  try { await evUpdate(rows.map(r => r.id), await evStamp('approved')); evBadge(); evRender(); }
+  catch(e){ console.warn(e); alert('Couldn’t approve them all. Try again.'); evLoad(false); }
+}
+async function evPitch(id){
+  const r = EV_ROWS.find(x => x.id === id); if (!r || EV_PITCHED[id]) return;
+  EV_PITCHED[id] = 1; evRender();
+  try {
+    const item = 'Event lead: ' + r.title + ' — ' + evD(evNext(r)) + (r.venue ? ', ' + r.venue : '') + (r.source_url || r.url ? ' ' + (r.source_url || r.url) : '');
+    const [row] = await supaFetch('POST', 'reporter_todos', { reporter: USER.name, publication: USER.pub, item, done: false });
+    if (row && typeof TODOS !== 'undefined') { TODOS.push(row); if (typeof renderTodos === 'function') renderTodos(); }
+    localStorage.setItem('ev_pitched_' + USER.name, JSON.stringify(EV_PITCHED));
+  } catch(e){ delete EV_PITCHED[id]; evRender(); alert('Couldn’t add that to your to-do list. Try again.'); }
+}
+</script>
+
 </body>
 </html>

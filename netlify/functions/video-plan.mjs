@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 // Week plan → Slack. The Video Desk POSTs here (signed in) when Nick locks his
 // Monday plan; we DM the editorial director a plain summary. Nothing is stored

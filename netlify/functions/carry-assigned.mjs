@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 // Carries unresolved ASSIGNED stories into the new week, so they stay on a
 // reporter's planner until they're filed or abandoned.

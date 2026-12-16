@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // Patch Radar WORKER (Netlify background function, up to 15 min). Fetches every active patch source,
 // routes items to patches, has Claude score them. Started by patch-cron at 7:15am Sydney Mon–Fri, by an editor
 // pressing "Scan patches", or by a reporter pressing "Scan my patch". Only the 7:15am scheduled run DMs each reporter their patch's best new items (and mirrors to #gari); manual scans never message Slack. Env: SUPABASE_SERVICE_ROLE_KEY, ANTHROPIC_API_KEY (both set already).

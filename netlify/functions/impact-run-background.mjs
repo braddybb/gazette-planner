@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 // Impact Radar — WORKER, runs at 6:30am Mon–Fri and when an editor presses "Scan now" (Netlify background function: "-background" → up to 15 min).
 // Pulls every active source in impact_sources, drops anything off-beat or already

@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // Background search — Netlify function (lean version)
 //
 // action "lookup"  FREE: ABN Lookup API + Gazette archive (RSS) + any shared dig from the last 30 days.

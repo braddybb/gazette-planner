@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 // Week plan follow-ups (Sydney time, plain counting, no AI):
 //   Mon 10:00  Plan not locked yet → DM Nick, and tell the editorial director.

@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 // Friday-morning Video Desk summary → Slack DM to Nick. Plain counting only —
 // no AI, no drafting. Runs 9am Sydney every Friday.

@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 // Impact Radar — morning digest. Weekdays 7:30am Sydney: DMs the Impact editor the
 // top-scoring items from the last 24 hours, the watchlist-hit count, and any saved

@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 // Morning "your planner today" Slack DM to each reporter — plain counting, no AI.
 // Weekdays 8:30am Sydney. Sends each reporter a private DM (not #editorial) listing

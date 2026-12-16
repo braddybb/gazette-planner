@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 // Studio auto-fill: reads one published story URL and returns the pieces the Studio
 // templates need (headline, emphasis phrase, deck, pull quote, three short carousel

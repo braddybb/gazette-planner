@@ -1,3 +1,4 @@
+import "../lib/supa-fetch.mjs"; // new Supabase keys: see netlify/lib/supa-fetch.mjs
 // ─────────────────────────────────────────────────────────────────────────────
 // Weekday 8:45am (Sydney) "what needs you today" DM to Nick. Plain counting only —
 // no AI. Sends NOTHING on a day with nothing waiting, so a message always means
