@@ -1408,7 +1408,7 @@ details.vd-more summary::-webkit-details-marker{display:none}
     <button class="tool" id="leaderboard-btn" onclick="openLeaderboard()" title="Gold stars — everyone's tally">&#11088;</button>
     <button class="tool" id="impact-radar-btn" onclick="openImpactRadar()" title="Impact Radar — climate, energy &amp; environment leads">&#128225;</button>
     <button class="tool" id="patch-radar-btn" onclick="openPatchRadar()" title="Patch Radar — sources, health and scan for each masthead's patch">&#128205;</button>
-    <button class="tool" id="events-rollup-btn" onclick="openTool('events', openEventsRollup)" title="Events — What's On approvals by masthead">&#128197;<span class="tool-dot" id="dot-events"></span></button>
+    <button class="tool" id="events-rollup-btn" onclick="openTool('events', openEventsRollup)" title="Events — approve What's On listings">&#128197;<span class="tool-dot" id="dot-events"></span></button>
     <button class="tool" id="video-desk-btn" onclick="openVideoDesk()" title="Video Desk — Nick's board + your rollup">&#127909;</button>
     <button class="tool" id="ideas-btn" onclick="window.open('/evergreen','_blank','noopener')" title="Evergreen video ideas — researched ideas reporters can grab">&#128161;</button>
     <button class="signout-btn" onclick="editorSignOut()">Sign out</button>
@@ -1476,7 +1476,7 @@ details.vd-more summary::-webkit-details-marker{display:none}
     <div class="wr-header">
       <div>
         <div class="wr-title">What&rsquo;s On events</div>
-        <div class="wr-sub">What&rsquo;s waiting on each masthead&rsquo;s events page — read-only, reporters approve their own in the Planner</div>
+        <div class="wr-sub">Approve or reject what&rsquo;s waiting for each masthead&rsquo;s events page. Reporters can also approve their own in the Planner.</div>
       </div>
     </div>
     <div id="events-rollup-body"></div>
@@ -7321,42 +7321,100 @@ supa.auth.onAuthStateChange(function(event){
 </script>
 
 <script>
-// ── EVENTS ROLLUP (read-only) ─────────────────────────────────────────────
-// What's waiting on each masthead's What's On page. Reporters approve their own in the Planner.
+// ── EVENTS (What's On approvals) ──────────────────────────────────────────
+// Editors can approve or reject events here; reporters can also approve their own in the Planner.
 const EVENTS_ROLLUP_SITES = { 'north-shore-lorikeet': { name: 'North Shore Lorikeet', url: 'https://lorikeet-events.netlify.app' } };
+let EVR_ROWS = [], EVR_SRC = '', EVR_SHOW = 60;
+const EVR_EMOJI = { 'Markets':'🧺', 'Festive':'🎄', 'Music & performance':'🎵', 'Arts & culture':'🎨', 'Kids & family':'🧒', 'Food & drink':'🍽️', 'Sport & fitness':'🏃', 'Talks & workshops':'💬', 'Seniors':'🫖', 'Community':'🤝', 'Environment':'🌿' };
+const evrE = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const evrToday = () => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth()+1).padStart(2,'0') + '-' + String(t.getDate()).padStart(2,'0'); };
+const evrLast = r => (r.recurrence && r.recurrence !== 'none') ? (r.recur_until || '9999-12-31') : (Array.isArray(r.dates) && r.dates.length ? r.dates[r.dates.length-1] : (r.end_date || r.start_date));
+const evrNext = r => { const t = evrToday(); if (Array.isArray(r.dates) && r.dates.length) return r.dates.find(d => d >= t) || r.dates[r.dates.length-1]; return r.start_date; };
+const evrD = k => { const [y,m,d] = k.split('-').map(Number); return new Date(y, m-1, d).toLocaleDateString('en-AU', { weekday:'short', day:'numeric', month:'short' }); };
+const evrT = t => { if (!t) return ''; const [h,m] = t.split(':').map(Number); return ((h+11)%12+1) + (m ? ':' + String(m).padStart(2,'0') : '') + (h >= 12 ? 'pm' : 'am'); };
 function openEventsRollup(){ hideAllViews(); document.getElementById('events-rollup-view').style.display = 'block'; loadEventsRollup(); }
 function closeEventsRollup(){ document.getElementById('events-rollup-view').style.display = 'none'; document.getElementById('main-view').style.display = 'block'; }
 async function loadEventsRollup(){
   const body = document.getElementById('events-rollup-body');
-  const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  body.innerHTML = '<div class="wr-loading"><div class="wr-spin"></div>Gathering events across the network...</div>';
+  if (!EVR_ROWS.length) body.innerHTML = '<div class="wr-loading"><div class="wr-spin"></div>Gathering events across the network...</div>';
   try {
-    const { data, error } = await supa.from('events').select('id,masthead,status,source,title,venue,suburb,start_date,end_date,dates,recurrence,recur_until,created_at,organiser_name').limit(5000);
+    const { data, error } = await supa.from('events').select('id,masthead,status,source,title,description,category,area,venue,suburb,start_date,end_date,start_time,end_time,dates,recurrence,recur_until,cost,url,source_url,created_at,organiser_name,organiser_email').limit(5000);
     if (error) throw error;
-    const t = new Date(); const today = t.getFullYear() + '-' + String(t.getMonth()+1).padStart(2,'0') + '-' + String(t.getDate()).padStart(2,'0');
-    const last = r => (r.recurrence && r.recurrence !== 'none') ? (r.recur_until || '9999-12-31') : (Array.isArray(r.dates) && r.dates.length ? r.dates[r.dates.length-1] : (r.end_date || r.start_date));
-    const rows = (data || []).filter(r => last(r) >= today);
-    const fmt = k => { const [y,m,d] = k.split('-').map(Number); return new Date(y, m-1, d).toLocaleDateString('en-AU', { weekday:'short', day:'numeric', month:'short' }); };
-    let html = '';
-    Object.keys(EVENTS_ROLLUP_SITES).forEach(slug => {
-      const site = EVENTS_ROLLUP_SITES[slug];
-      const mine = rows.filter(r => r.masthead === slug);
-      const waiting = mine.filter(r => r.status === 'pending');
-      const readers = waiting.filter(r => r.source === 'submission');
-      const live = mine.filter(r => r.status === 'approved').length;
-      const oldest = waiting.reduce((m, r) => (!m || r.created_at < m) ? r.created_at : m, null);
-      const days = oldest ? Math.floor((Date.now() - Date.parse(oldest)) / 864e5) : 0;
-      const reporter = (typeof REPORTERS !== 'undefined' ? REPORTERS.filter(r => r.pub === site.name).map(r => r.name) : []).join(', ');
-      const stat = (n, label, warn) => '<div style="background:#fff;border:1px solid #E5E3DA;border-radius:10px;padding:10px 14px;min-width:120px"><div style="font-size:22px;font-weight:700;color:' + (warn ? '#b4472a' : '#1B1B18') + '">' + n + '</div><div style="font-size:12px;color:#8a887e">' + label + '</div></div>';
-      html += '<div class="wr-section"><div class="wr-section-title">' + E(site.name) + (reporter ? ' <span style="font-weight:500;color:#8a887e">· ' + E(reporter) + '</span>' : '') + ' <a href="' + E(site.url) + '" target="_blank" rel="noopener noreferrer" style="font-size:12px;font-weight:600;margin-left:8px">Live page &#8599;</a></div>' +
-        '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 12px">' + stat(waiting.length, 'waiting for approval', days >= 3 && waiting.length) + stat(readers.length, 'reader submissions waiting', readers.length && days >= 2) + stat(live, 'live on the page') + stat(waiting.length ? days + 'd' : '—', 'oldest waiting', days >= 3) + '</div>' +
-        (readers.length ? '<div style="font-size:12.5px;font-weight:700;color:#4a4a44;margin:4px 0 6px">Reader submissions waiting</div>' + readers.map(r => '<div style="font-size:13px;padding:6px 0;border-top:1px solid #EFEDE4"><b>' + E(r.title) + '</b> · ' + E(fmt(r.start_date)) + (r.venue || r.suburb ? ' · ' + E([r.venue, r.suburb].filter(Boolean).join(', ')) : '') + (r.organiser_name ? ' <span style="color:#8a887e">— from ' + E(r.organiser_name) + '</span>' : '') + '</div>').join('') : '<div style="font-size:13px;color:#8a887e">No reader submissions waiting.</div>') +
-        '</div>';
-    });
-    body.innerHTML = html || '<div class="wr-loading">No events pages set up yet.</div>';
-    const dot = document.getElementById('dot-events');
-    if (dot) dot.classList.toggle('show', rows.some(r => r.status === 'pending' && r.source === 'submission'));
-  } catch(e){ console.warn('Events rollup failed:', e); body.innerHTML = '<div class="wr-loading">Couldn’t load events.</div>'; }
+    const t = evrToday();
+    EVR_ROWS = (data || []).filter(r => evrLast(r) >= t);
+    renderEventsRollup();
+  } catch(e){ console.warn('Events load failed:', e); body.innerHTML = '<div class="wr-loading">Couldn’t load events.</div>'; }
+}
+function evrSrc(s){ EVR_SRC = s; EVR_SHOW = 60; renderEventsRollup(); }
+function evrMore(){ EVR_SHOW += 60; renderEventsRollup(); }
+function renderEventsRollup(){
+  const body = document.getElementById('events-rollup-body');
+  const btn = (label, on, js) => '<button onclick="' + js + '" style="border:1.5px solid ' + (on ? '#1B1B18' : '#D9D6CC') + ';background:' + (on ? '#1B1B18' : '#fff') + ';color:' + (on ? '#fff' : '#1B1B18') + ';border-radius:20px;padding:5px 12px;font:600 13px inherit;cursor:pointer;font-family:inherit">' + label + '</button>';
+  const act = (label, js, kind) => '<button onclick="' + js + '" style="border:1.5px solid ' + (kind === 'go' ? '#2e8b57' : '#D9D6CC') + ';background:' + (kind === 'go' ? '#2e8b57' : '#fff') + ';color:' + (kind === 'go' ? '#fff' : (kind === 'no' ? '#b4472a' : '#1B1B18')) + ';border-radius:8px;padding:5px 11px;font:600 12.5px inherit;cursor:pointer;font-family:inherit;white-space:nowrap">' + label + '</button>';
+  let html = '';
+  Object.keys(EVENTS_ROLLUP_SITES).forEach(slug => {
+    const site = EVENTS_ROLLUP_SITES[slug];
+    const mine = EVR_ROWS.filter(r => r.masthead === slug);
+    const waiting = mine.filter(r => r.status === 'pending');
+    const readers = waiting.filter(r => r.source === 'submission');
+    const live = mine.filter(r => r.status === 'approved').length;
+    const oldest = waiting.reduce((m, r) => (!m || r.created_at < m) ? r.created_at : m, null);
+    const days = oldest ? Math.floor((Date.now() - Date.parse(oldest)) / 864e5) : 0;
+    const reporter = (typeof REPORTERS !== 'undefined' ? REPORTERS.filter(r => r.pub === site.name).map(r => r.name) : []).join(', ');
+    const stat = (n, label, warn) => '<div style="background:#fff;border:1px solid #E5E3DA;border-radius:10px;padding:10px 14px;min-width:120px"><div style="font-size:22px;font-weight:700;color:' + (warn ? '#b4472a' : '#1B1B18') + '">' + n + '</div><div style="font-size:12px;color:#8a887e">' + label + '</div></div>';
+    let list = waiting.filter(r => !EVR_SRC || r.source === EVR_SRC)
+      .sort((a, b) => ((a.source === 'submission' ? 0 : 1) - (b.source === 'submission' ? 0 : 1)) || evrNext(a).localeCompare(evrNext(b)));
+    const total = list.length; list = list.slice(0, EVR_SHOW);
+    html += '<div class="wr-section"><div class="wr-section-title">' + evrE(site.name) + (reporter ? ' <span style="font-weight:500;color:#8a887e">· ' + evrE(reporter) + '</span>' : '') + ' <a href="' + evrE(site.url) + '" target="_blank" rel="noopener noreferrer" style="font-size:12px;font-weight:600;margin-left:8px">Live page &#8599;</a></div>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 14px">' + stat(waiting.length, 'waiting for approval', days >= 3 && waiting.length) + stat(readers.length, 'reader submissions waiting', readers.length && days >= 2) + stat(live, 'live on the page') + stat(waiting.length ? days + 'd' : '—', 'oldest waiting', days >= 3) + '</div>';
+    if (waiting.length) {
+      html += '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">' +
+        btn('All (' + waiting.length + ')', !EVR_SRC, "evrSrc('')") + btn('Reader submissions (' + readers.length + ')', EVR_SRC === 'submission', "evrSrc('submission')") + btn('Council listings (' + waiting.filter(r => r.source === 'council').length + ')', EVR_SRC === 'council', "evrSrc('council')") +
+        '<span style="flex:1"></span>' + (total > 1 ? act('Approve all ' + total + ' shown', "evrApproveAll('" + slug + "')", 'go') : '') + '</div>';
+      html += list.map(r => {
+        const time = r.start_time ? evrT(r.start_time) + (r.end_time ? '–' + evrT(r.end_time) : '') : '';
+        const moreN = Array.isArray(r.dates) ? r.dates.filter(d => d >= evrToday()).length - 1 : 0;
+        const multi = moreN > 0 ? ' + ' + moreN + ' more date' + (moreN > 1 ? 's' : '') : (r.end_date && r.end_date !== r.start_date ? ' · until ' + evrD(r.end_date) : '');
+        const onNow = !(Array.isArray(r.dates) && r.dates.length) && r.start_date < evrToday();
+        const link = r.source_url || r.url;
+        const src = r.source === 'submission' ? '<span style="background:#e3f6fc;color:#136f8a;border-radius:20px;padding:1px 8px;font-size:11px;font-weight:700;margin-right:6px">Reader</span>' : r.source === 'council' ? '<span style="background:#ece7ff;color:#5b3fb8;border-radius:20px;padding:1px 8px;font-size:11px;font-weight:700;margin-right:6px">Council</span>' : '';
+        const who = r.source === 'submission' && (r.organiser_name || r.organiser_email) ? '<div style="font-size:12.5px;color:#8a887e;margin-top:2px">Sent in by ' + evrE(r.organiser_name || '') + (r.organiser_email ? ' · ' + evrE(r.organiser_email) : '') + '</div>' : '';
+        const desc = r.description ? '<div style="font-size:12.5px;color:#4a4a44;margin-top:3px">' + evrE(r.description.length > 220 ? r.description.slice(0, 218) + '…' : r.description) + '</div>' : '';
+        return '<div style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid #EFEDE4">' +
+          '<div style="min-width:96px;font-size:12px;font-weight:700;color:#3a3a34;line-height:1.3">' + (onNow ? 'On now' : evrE(evrD(evrNext(r)))) + '<div style="font-weight:600;color:#8a887e">' + evrE(time) + '</div></div>' +
+          '<div style="flex:1;min-width:0;font-size:13.5px"><div>' + src + (EVR_EMOJI[r.category] || '') + ' ' + (link ? '<a href="' + evrE(link) + '" target="_blank" rel="noopener noreferrer" style="font-weight:700;color:#1B1B18">' + evrE(r.title) + '</a>' : '<b>' + evrE(r.title) + '</b>') + '</div>' +
+          '<div style="font-size:12.5px;color:#6b6a62;margin-top:2px">' + evrE([r.venue, r.suburb].filter(Boolean).join(', ')) + (r.area ? ' · ' + evrE(r.area) : '') + (r.cost ? ' · ' + evrE(r.cost) : '') + evrE(multi) + '</div>' + who + desc + '</div>' +
+          '<div style="display:flex;gap:6px">' + act('Approve', "evrSet('" + r.id + "','approved')", 'go') + act('Reject', "evrSet('" + r.id + "','rejected')", 'no') + '</div></div>';
+      }).join('');
+      if (total > list.length) html += '<div style="padding:10px 0;border-top:1px solid #EFEDE4">' + act('Show more (' + (total - list.length) + ' to go)', 'evrMore()') + '</div>';
+    } else html += '<div style="font-size:13px;color:#8a887e">Nothing waiting. New council events come in every few hours.</div>';
+    html += '</div>';
+  });
+  body.innerHTML = html || '<div class="wr-loading">No events pages set up yet.</div>';
+  const dot = document.getElementById('dot-events');
+  if (dot) dot.classList.toggle('show', EVR_ROWS.some(r => r.status === 'pending' && r.source === 'submission'));
+}
+async function evrStamp(status){
+  const { data: { session } } = await supa.auth.getSession();
+  return { status, reviewed_by: session ? session.user.id : null, reviewed_at: new Date().toISOString() };
+}
+async function evrUpdate(ids, status){
+  const patch = await evrStamp(status);
+  for (let i = 0; i < ids.length; i += 100){
+    const { error } = await supa.from('events').update(patch).in('id', ids.slice(i, i + 100));
+    if (error) throw error;
+  }
+  EVR_ROWS.forEach(r => { if (ids.includes(r.id)) Object.assign(r, patch); });
+  renderEventsRollup();
+}
+async function evrSet(id, status){
+  try { await evrUpdate([id], status); } catch(e){ console.warn(e); alert('Couldn’t save that. Try again.'); }
+}
+async function evrApproveAll(slug){
+  const list = EVR_ROWS.filter(r => r.masthead === slug && r.status === 'pending' && (!EVR_SRC || r.source === EVR_SRC));
+  const subs = list.filter(r => r.source === 'submission').length;
+  if (!confirm('Approve ' + list.length + ' events?' + (subs ? '\n\n' + subs + ' of them are reader submissions. Have you checked those?' : ''))) return;
+  try { await evrUpdate(list.map(r => r.id), 'approved'); } catch(e){ console.warn(e); alert('Couldn’t approve them all. Try again.'); loadEventsRollup(); }
 }
 </script>
 
